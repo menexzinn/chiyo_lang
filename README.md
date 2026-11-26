@@ -14,15 +14,32 @@ let y: int = 23 * 3 - 2
 dst->exit(y)
 ```
 
-Control flow is unsuported for now, but it's going to be like
+Control flow for now supports if expressions and while loops, like that:
 ```
 if (condition) {
   // code
 }
+
+while (condition) {
+  // code
+}
 ```
 
-## Notes:
-Also, I'm unable to directly print strings for now, so you just define a variable to hold the string and then you can print it!
-Assembly is such a pain to handle but this project is being really fun to make without llvm or smth like that
-
-for some reason I need to use sudo for git push work... somehow and somewhy
+## TODO:
+[x] Compile
+[x] Arithmetic expressions
+[x] Variables
+[x] Comparative expressions
+[x] If conditionals
+[ ] Else conditionals
+[ ] Good error report
+[x] Standard library (partial)
+[ ] Support for libc
+[ ] Functions
+[ ] Scopes and local variables
+[ ] Pointers
+[ ] Arrays
+[ ] Structs
+[ ] Enums
+[ ] Optimizer
+[ ] Self hosting

@@ -1,8 +1,8 @@
 use std::env;
-use std::fs::{File, read_to_string};
-use std::io::Write;
+use std::fs::File;
+use std::io::{BufReader, BufWriter, Read, Write};
 
-use crate::utils::error::Error;
+use super::error::Error;
 
 pub fn read_file_by_input() -> String {
     let args: Vec<String> = env::args().collect();
@@ -12,16 +12,28 @@ pub fn read_file_by_input() -> String {
     }
 
     let filename = &args[1];
-    read_to_string(filename).expect("Yo homie this file ain't existing")
+    let Ok(file) = File::open(filename) else {
+        Error::panic(format!("ERROR: could not open file {filename}"));
+        unreachable!();
+    };
+    let mut reader = BufReader::new(file);
+
+    let mut input = String::new();
+    if let Err(_) = reader.read_to_string(&mut input) {
+        Error::panic(format!("ERROR: could not read file {filename}"));
+    }
+    input
 }
 
-pub fn write_string_to_file(filename: &str, bytes: &[u8]) {
-    let Ok(mut file) = File::create(filename) else {
-        Error::panic("ERROR: failed to create assembly file");
+pub fn write_string_to_file(filename: &str, output: String) {
+    let Ok(file) = File::create(filename) else {
+        Error::panic(format!("ERROR: failed to create file {filename}"));
         unreachable!();
     };
 
-    if let Err(_) = file.write_all(bytes) {
-        Error::panic("ERROR: failed to write contents to assembly file");
-    };
+    let mut writer = BufWriter::new(file);
+
+    if let Err(_) = write!(writer, "{}", output) {
+        Error::panic("Couldn't write file");
+    }
 }

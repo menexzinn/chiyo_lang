@@ -39,6 +39,21 @@ impl Parser {
         Ok(())
     }
 
+    fn consume_braced_body(&mut self) -> Result<Vec<Box<Stmt>>> {
+        let mut body: Vec<Box<Stmt>> = Vec::new();
+
+        self.expect_and_consume(TokenType::BraceLeft, Error::MissingBraces)?;
+        while self.token_at().token_type() != TokenType::BraceRight {
+            if self.token_at().token_type() == TokenType::EOF {
+                return Err((Error::UnclosedBraces, self.current_line()));
+            }
+            body.push(Box::new(self.parse_stmt()?));
+        }
+        self.expect_and_consume(TokenType::BraceRight, Error::UnclosedBraces)?;
+
+        Ok(body)
+    }
+
     // prescidence order!:
     // primary expression -> unary -> multiplication -> addition ->
     // comparison -> logic -> function call -> assignment expression
@@ -50,6 +65,7 @@ impl Parser {
             TokenType::Let => self.parse_variable_declaration(),
             TokenType::Func => self.parse_function_declaration(),
             TokenType::If => self.parse_if_expr(),
+            TokenType::While => self.parse_while_loop(),
             _ => self.parse_expr(),
         }
     }
@@ -113,16 +129,7 @@ impl Parser {
             _ => None,
         };
 
-        self.expect_and_consume(TokenType::BraceLeft, Error::MissingBraces)?;
-
-        let mut body: Vec<Box<Stmt>> = Vec::new();
-        loop {
-            match self.token_at().token_type() {
-                TokenType::BraceRight => break self.advance_pointer(),
-                TokenType::EOF => return Err((Error::UnclosedBraces, self.current_line())),
-                _ => body.push(Box::new(self.parse_stmt()?)),
-            };
-        }
+        let body = self.consume_braced_body()?;
 
         Ok(Stmt::FunctionDeclaration {
             name,
@@ -176,7 +183,7 @@ impl Parser {
     }
 
     fn parse_variable_declaration(&mut self) -> Result<Stmt> {
-        self.advance_pointer(); // consume "let" or "const"
+        self.advance_pointer(); // consume "let"
 
         let Stmt::Identifier(name) = self.parse_expr()? else {
             return Err((Error::VariableInvalidName, self.current_line()));
@@ -218,23 +225,32 @@ impl Parser {
         }
     }
 
+    fn parse_while_loop(&mut self) -> Result<Stmt> {
+        self.advance_pointer(); // consume "while"
+
+        self.expect_and_consume(TokenType::ParenLeft, Error::MissingParentheses)?;
+        let condition = Box::new(self.parse_conditional_expr()?);
+
+        // what the fuck is going on? words can't describe my fucking confusion with this shit
+        if self.token_at().token_type() == TokenType::BraceLeft {
+            self.pointer -= 1;
+        }
+        self.expect_and_consume(TokenType::ParenRight, Error::UnclosedParentheses)?;
+
+        let body = self.consume_braced_body()?;
+
+        Ok(Stmt::WhileLoop { condition, body })
+    }
+
     // TODO: add support for else blocks
     fn parse_if_expr(&mut self) -> Result<Stmt> {
-        self.advance_pointer(); // consume if
+        self.advance_pointer(); // consume "if"
 
         self.expect_and_consume(TokenType::ParenLeft, Error::MissingParentheses)?;
         let condition = Box::new(self.parse_conditional_expr()?);
         self.expect_and_consume(TokenType::ParenRight, Error::UnclosedParentheses)?;
-        self.expect_and_consume(TokenType::BraceLeft, Error::MissingBraces)?;
 
-        let mut body: Vec<Box<Stmt>> = Vec::new();
-        while self.token_at().token_type() != TokenType::BraceRight {
-            if self.token_at().token_type() == TokenType::EOF {
-                return Err((Error::UnclosedBraces, self.current_line()));
-            }
-            body.push(Box::new(self.parse_stmt()?));
-        }
-        self.expect_and_consume(TokenType::BraceRight, Error::UnclosedBraces)?;
+        let body = self.consume_braced_body()?;
 
         Ok(Stmt::ConditionalExpression { condition, body })
     }
@@ -261,6 +277,7 @@ impl Parser {
                 rhs: Box::new(self.parse_additive_expr()?),
             };
         }
+        // println!("{:#?}", left);
         Ok(left)
     }
 
@@ -344,6 +361,7 @@ impl Parser {
                 self.advance_pointer();
                 let value = self.parse_expr()?;
                 self.expect_and_consume(TokenType::ParenRight, Error::UnclosedParentheses)?;
+                println!("{:?}", self.token_at().token_type());
                 value
             }
 

@@ -1,10 +1,10 @@
-#[derive(Clone, Debug)]
+#[derive(Clone, Copy, Debug)]
 pub enum UnaryOperator {
     MathematicalNegative,
     LogicalNegation,
 }
 
-#[derive(Clone, Debug)]
+#[derive(Clone, Copy, Debug)]
 pub enum BinaryOperator {
     // arithmetic
     Add,
@@ -51,7 +51,12 @@ pub enum Stmt {
         lhs: Box<Stmt>,
         rhs: Box<Stmt>,
     },
+
     ConditionalExpression {
+        condition: Box<Stmt>,
+        body: Vec<Box<Stmt>>,
+    },
+    WhileLoop {
         condition: Box<Stmt>,
         body: Vec<Box<Stmt>>,
     },
