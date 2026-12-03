@@ -26,12 +26,13 @@ while (condition) {
 ```
 
 ## TODO:
-[x] Compile
+[x] Compile (poggers)
 [x] Arithmetic expressions
 [x] Variables
 [x] Comparative expressions
 [x] If conditionals
 [ ] Else conditionals
+[x] While loop
 [ ] Good error report
 [x] Standard library (partial)
 [ ] Support for libc
@@ -39,7 +40,8 @@ while (condition) {
 [ ] Scopes and local variables
 [ ] Pointers
 [ ] Arrays
+[ ] For loop
 [ ] Structs
 [ ] Enums
 [ ] Optimizer
-[ ] Self hosting
+[ ] Rewrite the language usint itself

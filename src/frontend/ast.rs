@@ -23,6 +23,20 @@ pub enum BinaryOperator {
     Or,
 }
 
+impl BinaryOperator {
+    pub fn inverse(&self) -> Self {
+        match self {
+            Self::Equals => Self::NotEqual,
+            Self::NotEqual => Self::Equals,
+            Self::GreaterEqual => Self::Less,
+            Self::LessEqual => Self::Greater,
+            Self::Greater => Self::LessEqual,
+            Self::Less => Self::GreaterEqual,
+            _ => unimplemented!(),
+        }
+    }
+}
+
 #[derive(Clone, Debug)]
 pub struct FunctionArgument {
     pub arg_name: String,

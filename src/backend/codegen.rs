@@ -6,21 +6,9 @@ use std::collections::HashMap;
 
 const FILE_PATH: &str = "main.asm";
 
-// GOOD PRACTICES I SHOULD FOLLOW SOMEDAY
+// GOOD PRACTICES I SHOULD FOLLOW SOMEDAY (just for C)
 // 1. RAX for math and return of functions
 // 2. RCX for counter
-
-#[derive(Clone)]
-struct Condition {
-    name: String,
-    body: String,
-}
-
-impl Condition {
-    pub fn new(name: String, body: String) -> Self {
-        Self { name, body }
-    }
-}
 
 fn operator_asm_jump_name(op: BinaryOperator) -> &'static str {
     match op {
@@ -49,26 +37,20 @@ fn generate_number<N: std::fmt::Display>(buffer: &mut String, number: N) {
 
 pub struct Generator {
     stack_counter: usize,
+    jump_counter: usize,
+
     strings: HashMap<String, String>,
     variables: HashMap<String, usize>,
-
-    condition_counter: usize,
-    conditions: Vec<Condition>,
-
-    loop_counter: usize,
 }
 
 impl Generator {
     pub fn new() -> Self {
         Self {
             stack_counter: 0,
+            jump_counter: 0,
+
             strings: HashMap::new(),
             variables: HashMap::new(),
-
-            condition_counter: 0,
-            conditions: Vec::new(),
-
-            loop_counter: 0,
         }
     }
 
@@ -89,10 +71,6 @@ impl Generator {
         self.variables.get(key)
     }
 
-    fn insert_condition(&mut self, condition: Condition) {
-        self.conditions.push(condition);
-    }
-
     fn variable_exists(&self, key: &String) -> usize {
         match self.get_variable(&key) {
             Some(loc) => *loc,
@@ -110,7 +88,7 @@ impl Generator {
             unreachable!();
         };
 
-        let op = operator_asm_jump_name(operator);
+        let inv_op = operator_asm_jump_name(operator.inverse());
 
         let left = match *lhs {
             Stmt::IntegerLiteral(value) => format!("  mov rdi, {value}\n"),
@@ -140,23 +118,24 @@ impl Generator {
             }
             _ => unimplemented!(),
         };
-        let name = format!("LOOP{}", self.loop_counter);
-        self.loop_counter += 1;
+
+        let loop_name = format!("start{}", self.jump_counter);
+        self.jump_counter += 1;
+        let next_section = format!("start{}", self.jump_counter);
+        self.jump_counter += 1;
+
+        write_str(buffer, format!("  jmp {loop_name}\n"));
+
+        write_str(buffer, format!("{loop_name}:\n"));
         write_str(buffer, &left);
         write_str(buffer, &right);
-        write_str(buffer, format!("  {op} c{name}\n"));
-
-        write_str(buffer, format!("x{name}:\n"));
+        write_str(buffer, format!("  {inv_op} {next_section}\n"));
         for stmt in body {
             self.handle_stmt(buffer, *stmt);
         }
-        write_str(buffer, format!("  jmp c{name}\n"));
-        write_str(buffer, format!("c{name}:\n"));
-        write_str(buffer, &left);
-        write_str(buffer, &right);
-        write_str(buffer, format!("  {op} x{name}\n"));
-        write_str(buffer, format!("  jmp start{}\n", self.loop_counter));
-        write_str(buffer, format!("start{}:\n", self.loop_counter));
+        write_str(buffer, format!("  jmp {loop_name}\n"));
+
+        write_str(buffer, format!("{next_section}:\n"));
     }
 
     // TODO: accept unary expressions and single booleans
@@ -169,26 +148,23 @@ impl Generator {
     ) {
         let Stmt::BinaryExpression { operator, lhs, rhs } = condition else {
             Error::panic("Unexpected definition for condition");
-            unreachable!();
+            unreachable!()
         };
 
-        let op = operator_asm_jump_name(operator);
-
+        let inv_op = operator_asm_jump_name(operator.inverse());
         self.match_binary_expr_term(buffer, *lhs);
         self.match_binary_expr_term(buffer, *rhs);
 
-        write_str(buffer, "  pop rsi\n"); // rhs
-        write_str(buffer, "  pop rdi\n"); // lhs
+        write_str(buffer, "  pop rsi\n");
+        write_str(buffer, "  pop rdi\n");
         write_str(buffer, "  cmp rdi, rsi\n");
-        let name = format!("C{}", self.condition_counter);
-        self.condition_counter += 1;
-        write_str(buffer, format!("  {op} {name}\n"));
-
-        let mut body_string = String::new();
+        let name = format!("start{}", self.jump_counter);
+        self.jump_counter += 1;
+        write_str(buffer, format!("  {inv_op} {name}\n"));
         for stmt in body {
-            self.handle_stmt(&mut body_string, *stmt);
+            self.handle_stmt(buffer, *stmt);
         }
-        self.insert_condition(Condition::new(name, body_string));
+        write_str(buffer, format!("{name}:\n"));
     }
 
     fn match_binary_expr_term(&mut self, buffer: &mut String, stmt: Stmt) {
@@ -347,11 +323,6 @@ impl Generator {
         write_str(&mut buffer, "  mov rax, 60\n");
         write_str(&mut buffer, "  mov rdi, 0\n");
         write_str(&mut buffer, "  syscall\n");
-
-        for condition in self.conditions.clone() {
-            write_str(&mut buffer, format!("{}:\n", condition.name));
-            write_str(&mut buffer, condition.body);
-        }
 
         // variables' section baby
         write_str(&mut buffer, "section .data\n");
