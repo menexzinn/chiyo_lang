@@ -12,8 +12,8 @@ pub fn print(args: Vec<Stmt>) -> Vec<String> {
         _ => unimplemented!(),
     };
 
-    result.push(format!("  mov rsi, {variable}\n")); // message
-    result.push(format!("  mov rdx, {variable}Len\n")); // bytes
+    result.push(format!("  mov rsi, str_{variable}\n")); // message
+    result.push(format!("  mov rdx, str_{variable}Len\n")); // bytes
     result.push("  call print\n".to_string()); // call
 
     result

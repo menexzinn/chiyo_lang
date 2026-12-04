@@ -223,14 +223,16 @@ impl Generator {
             .map(|stmt| match *stmt {
                 Stmt::Identifier(name) => match self.get_string(&name) {
                     Some(_) => Stmt::Identifier(name),
-                    _ => match self.variables.get(&name) {
-                        Some(loc) => Stmt::FloatLiteral(*loc as f32),
-                        _ => {
-                            Error::panic(format!("Undefined variable {name}"));
-                            unreachable!();
-                        }
-                    },
+                    _ => {
+                        let loc = self.variable_exists(&name);
+                        Stmt::FloatLiteral(loc as f32)
+                    }
                 },
+                Stmt::StringLiteral(value) => {
+                    let name = format!("{}", self.strings.len());
+                    self.insert_string(name.clone(), value);
+                    Stmt::Identifier(name)
+                }
                 _ => *stmt,
             })
             .collect();
@@ -250,6 +252,7 @@ impl Generator {
         match stmt {
             Stmt::IntegerLiteral(value) => generate_number(buffer, value),
             Stmt::FloatLiteral(value) => generate_number(buffer, value),
+            Stmt::StringLiteral(_) => todo!(),
             Stmt::Identifier(name) => {
                 let loc = self.variable_exists(&name);
                 write_str(buffer, format!("  mov rdi, [rbp - {loc}]\n"));
@@ -290,7 +293,6 @@ impl Generator {
             Stmt::FunctionCall { name, args, is_dst } => {
                 self.generate_function_call(buffer, name, args, is_dst)
             }
-            Stmt::StringLiteral(_) => todo!(),
             _ => unimplemented!(),
         };
     }
@@ -328,8 +330,8 @@ impl Generator {
         write_str(&mut buffer, "section .data\n");
 
         for (key, value) in self.strings.clone().into_iter() {
-            write_str(&mut buffer, format!("  {key} db \'{value}\', 0x0a\n"));
-            write_str(&mut buffer, format!("  {key}Len equ $ - {key}\n"));
+            write_str(&mut buffer, format!("  str_{key} db \'{value}\', 0x0a\n"));
+            write_str(&mut buffer, format!("  str_{key}Len equ $ - str_{key}\n"));
         }
 
         write_string_to_file(FILE_PATH, buffer);
