@@ -31,7 +31,7 @@ while (condition) {
 - [x] Variables
 - [x] Comparative expressions
 - [x] If conditionals
-- [ ] Else conditionals
+- [x] Else conditionals
 - [x] While loop
 - [ ] Good error report
 - [x] Standard library (partial)

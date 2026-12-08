@@ -242,7 +242,6 @@ impl Parser {
         Ok(Stmt::WhileLoop { condition, body })
     }
 
-    // TODO: add support for else blocks
     fn parse_if_expr(&mut self) -> Result<Stmt> {
         self.advance_pointer(); // consume "if"
 
@@ -252,7 +251,20 @@ impl Parser {
 
         let body = self.consume_braced_body()?;
 
-        Ok(Stmt::ConditionalExpression { condition, body })
+        if self.token_at().token_type() == TokenType::Else {
+            self.advance_pointer();
+            let elseb = self.consume_braced_body()?;
+            return Ok(Stmt::ConditionalExpression {
+                condition,
+                body,
+                elseb,
+            });
+        }
+        Ok(Stmt::ConditionalExpression {
+            condition,
+            body,
+            elseb: Vec::new(),
+        })
     }
 
     fn parse_conditional_expr(&mut self) -> Result<Stmt> {

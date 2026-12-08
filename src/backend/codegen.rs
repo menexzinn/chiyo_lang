@@ -5,6 +5,8 @@ use crate::utils::{error::Error, file::write_string_to_file};
 
 use std::collections::HashMap;
 
+type Stmts = Vec<Box<Stmt>>;
+
 const FILE_PATH: &str = "main.asm";
 
 // GOOD PRACTICES I SHOULD FOLLOW SOMEDAY (just for C)
@@ -65,7 +67,7 @@ impl Generator {
     }
 
     // TODO: accept unary expressions and single booleans
-    fn generate_while_loop(&mut self, ctx: &mut CodeCtx, cond: Stmt, body: Vec<Box<Stmt>>) {
+    fn generate_while_loop(&mut self, ctx: &mut CodeCtx, cond: Stmt, body: Stmts) {
         let Stmt::BinaryExpression { operator, lhs, rhs } = cond else {
             Error::panic("Unexpected definition for condition");
             unreachable!();
@@ -127,7 +129,13 @@ impl Generator {
     }
 
     // TODO: accept unary expressions and single booleans
-    fn generate_conditional_expr(&mut self, ctx: &mut CodeCtx, cond: Stmt, body: Vec<Box<Stmt>>) {
+    fn generate_conditional_expr(
+        &mut self,
+        ctx: &mut CodeCtx,
+        cond: Stmt,
+        body: Stmts,
+        elseb: Stmts,
+    ) {
         let Stmt::BinaryExpression { operator, lhs, rhs } = cond else {
             Error::panic("Unexpected definition for condition");
             unreachable!()
@@ -141,9 +149,13 @@ impl Generator {
         inner.write_str("  pop rsi\n");
         inner.write_str("  pop rdi\n");
         inner.write_str("  cmp rdi, rsi\n");
-        let name = format!("start{}", self.jump_counter);
+
+        let name1 = format!("start{}", self.jump_counter);
         self.jump_counter += 1;
-        inner.write_str(format!("  {inv_op} {name}\n"));
+        let name2 = format!("start{}", self.jump_counter);
+        self.jump_counter += 1;
+
+        inner.write_str(format!("  {inv_op} {name1}\n"));
         for stmt in body {
             self.handle_stmt(&mut inner, *stmt);
         }
@@ -153,7 +165,14 @@ impl Generator {
 
         inner.clear_variables();
         ctx.write_str(inner.get_buffer());
-        ctx.write_str(format!("{name}:\n"));
+        ctx.write_str(format!("  jmp {name2}\n"));
+
+        ctx.write_str(format!("{name1}:\n"));
+        for stmt in elseb {
+            self.handle_stmt(ctx, *stmt);
+        }
+        ctx.write_str(format!("  jmp {name2}\n"));
+        ctx.write_str(format!("{name2}:\n"));
     }
 
     fn match_binary_expr_term(&mut self, ctx: &mut CodeCtx, stmt: Stmt) {
@@ -268,9 +287,11 @@ impl Generator {
                 self.handle_stmt(ctx, *value);
                 ctx.write_str(format!("  pop [rbp - {loc}]\n"));
             }
-            Stmt::ConditionalExpression { condition, body } => {
-                self.generate_conditional_expr(ctx, *condition, body)
-            }
+            Stmt::ConditionalExpression {
+                condition,
+                body,
+                elseb,
+            } => self.generate_conditional_expr(ctx, *condition, body, elseb),
             Stmt::WhileLoop { condition, body } => self.generate_while_loop(ctx, *condition, body),
             Stmt::FunctionDeclaration {
                 name: _,
