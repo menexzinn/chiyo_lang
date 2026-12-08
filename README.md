@@ -37,7 +37,7 @@ while (condition) {
 [x] Standard library (partial)
 [ ] Support for libc
 [ ] Functions
-[ ] Scopes and local variables
+[x] Scopes and local variables
 [ ] Pointers
 [ ] Arrays
 [ ] For loop
