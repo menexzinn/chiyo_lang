@@ -77,9 +77,10 @@ impl Parser {
     fn parse_function_declaration(&mut self) -> Result<Stmt> {
         self.advance_pointer(); // consume "func"
 
-        let Stmt::Identifier(name) = self.parse_expr()? else {
+        let TokenType::Ident(name) = self.token_at().token_type() else {
             return Err((Error::FunctionInvalidName, self.current_line()));
         };
+        self.advance_pointer();
 
         self.expect_and_consume(TokenType::ParenLeft, Error::MisplacedParentheses)?;
 
@@ -139,21 +140,11 @@ impl Parser {
         })
     }
 
-    fn parse_function_call(&mut self, is_dst: bool) -> Result<Stmt> {
-        let name = match self.token_at().token_type() {
-            TokenType::Exit => {
-                self.advance_pointer();
-                "exit".to_string()
-            }
-            TokenType::Print => {
-                self.advance_pointer();
-                "print".to_string()
-            }
-            _ => match self.parse_expr()? {
-                Stmt::Identifier(value) => value,
-                _ => return Err((Error::FunctionInvalidName, self.current_line())),
-            },
+    fn parse_function_call(&mut self) -> Result<Stmt> {
+        let TokenType::Ident(name) = self.token_at().token_type() else {
+            return Err((Error::FunctionInvalidName, self.current_line()));
         };
+        self.advance_pointer();
         self.expect_and_consume(TokenType::ParenLeft, Error::MisplacedParentheses)?;
 
         let mut args: Vec<Box<Stmt>> = Vec::new();
@@ -179,7 +170,7 @@ impl Parser {
                 _ => return Err((Error::UnexpectedToken, self.current_line())),
             };
         }
-        Ok(Stmt::FunctionCall { name, args, is_dst })
+        Ok(Stmt::FunctionCall { name, args })
     }
 
     fn parse_variable_declaration(&mut self) -> Result<Stmt> {
@@ -219,10 +210,7 @@ impl Parser {
     }
 
     fn parse_expr(&mut self) -> Result<Stmt> {
-        match self.token_at().token_type() {
-            TokenType::Exit | TokenType::Print => self.parse_function_call(true),
-            _ => self.parse_conditional_expr(),
-        }
+        self.parse_conditional_expr()
     }
 
     fn parse_while_loop(&mut self) -> Result<Stmt> {
@@ -289,7 +277,6 @@ impl Parser {
                 rhs: Box::new(self.parse_additive_expr()?),
             };
         }
-        // println!("{:#?}", left);
         Ok(left)
     }
 
@@ -344,19 +331,11 @@ impl Parser {
         })
     }
 
-    fn parse_dst_call(&mut self) -> Result<Stmt> {
-        self.advance_pointer();
-        match self.token_at().token_type() {
-            TokenType::Arrow => self.advance_pointer(),
-            _ => return Err((Error::UnexpectedToken, self.current_line())),
-        };
-        self.parse_expr()
-    }
-
     fn parse_primary_expr(&mut self) -> Result<Stmt> {
         let primary_expr = match self.token_at().token_type() {
             TokenType::Ident(name) => match self.token_peek_type() {
                 TokenType::Equal => self.parse_variable_assignment()?,
+                TokenType::ParenLeft => self.parse_function_call()?,
                 _ => Stmt::Identifier(name),
             },
             TokenType::String(string) => Stmt::StringLiteral(string),
@@ -377,7 +356,13 @@ impl Parser {
                 value
             }
 
-            TokenType::DST => self.parse_dst_call()?,
+            TokenType::Import => {
+                self.advance_pointer();
+                match self.token_at().token_type() {
+                    TokenType::Ident(name) => Stmt::Import(name),
+                    _ => return Err((Error::UnexpectedToken, self.current_line())),
+                }
+            }
 
             _ => return Err((Error::UnrecognizableToken, self.current_line())),
         };

@@ -42,8 +42,7 @@ pub enum TokenType {
     EOF,
 
     DST,
-    Exit,
-    Print,
+    Import,
 }
 
 #[derive(Clone, Debug)]

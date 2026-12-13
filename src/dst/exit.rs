@@ -1,22 +1,25 @@
 use crate::frontend::Stmt;
 
 // TODO: accept evaluated binary expressions
-pub fn exit(args: Vec<Stmt>) -> Vec<String> {
-    let mut result: Vec<String> = Vec::new();
-    if args.len() > 1 {
+pub fn exit(args: Vec<Stmt>) -> String {
+    let mut result: String = String::new();
+    if args.len() != 1 {
         return result;
     }
 
-    let arg = &args[0];
-    match arg {
+    match &args[0] {
         Stmt::IntegerLiteral(value) => {
-            result.push(format!("  mov rdi, {value}\n"));
-            result.push("  call exit\n".to_string());
+            result.push_str("  mov rsp, rbp\n");
+            result.push_str("  pop rbp\n");
+            result.push_str(&format!("  mov rax, {value}\n"));
+            result.push_str("  ret\n");
         }
         Stmt::FloatLiteral(value) => {
-            let location = *value as i32;
-            result.push(format!("  mov rdi, [rbp - {location}]\n"));
-            result.push("  call exit\n".into());
+            let loc = *value as i32;
+            result.push_str(&format!("  mov rax, [rbp - {loc}]\n"));
+            result.push_str("  mov rsp, rbp\n");
+            result.push_str("  pop rbp\n");
+            result.push_str("  ret\n");
         }
         _ => panic!("CODEGEN: Value for exit must have type int"),
     };

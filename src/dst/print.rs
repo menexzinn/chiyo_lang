@@ -1,8 +1,8 @@
 use crate::frontend::Stmt;
 
-pub fn print(args: Vec<Stmt>) -> Vec<String> {
-    let mut result: Vec<String> = Vec::new();
-    if args.len() > 1 {
+pub fn print(args: Vec<Stmt>) -> String {
+    let mut result: String = String::new();
+    if args.len() < 1 {
         return result;
     }
 
@@ -12,9 +12,15 @@ pub fn print(args: Vec<Stmt>) -> Vec<String> {
         _ => unimplemented!(),
     };
 
-    result.push(format!("  mov rsi, str_{variable}\n")); // message
-    result.push(format!("  mov rdx, str_{variable}Len\n")); // bytes
-    result.push("  call print\n".to_string()); // call
-
+    result.push_str(&format!("  mov rdi, str_{variable}\n"));
+    if args.len() == 2 {
+        match &args[1] {
+            Stmt::IntegerLiteral(value) => result.push_str(&format!("  mov rsi, {value}\n")),
+            Stmt::FloatLiteral(loc) => result.push_str(&format!("  mov rsi, [rbp - {loc}]\n")),
+            _ => unreachable!(),
+        }
+    }
+    result.push_str("  xor rax, rax\n");
+    result.push_str("  call printf\n");
     result
 }

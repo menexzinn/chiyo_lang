@@ -4,6 +4,7 @@ use std::collections::HashMap;
 
 #[derive(Clone)]
 pub struct Scope {
+    imports: Vec<String>,
     variables: HashMap<String, usize>,
     parent: Box<Option<Scope>>,
 }
@@ -11,6 +12,7 @@ pub struct Scope {
 impl Scope {
     pub fn new(p: Option<Self>) -> Self {
         Self {
+            imports: Vec::new(),
             variables: HashMap::new(),
             parent: Box::new(p),
         }
@@ -31,6 +33,14 @@ impl Scope {
                 }
             },
         }
+    }
+
+    pub fn add_import(&mut self, name: String) {
+        self.imports.push(name);
+    }
+
+    pub fn get_imports(&self) -> Vec<String> {
+        self.imports.clone()
     }
 
     pub fn variables_size(&self) -> usize {
@@ -71,6 +81,14 @@ impl CodeCtx {
 
     pub fn get_variable(&self, name: &String) -> usize {
         self.scope.get_variable(name)
+    }
+
+    pub fn add_import(&mut self, name: String) {
+        self.scope.add_import(name);
+    }
+
+    pub fn get_imports(&self) -> Vec<String> {
+        self.scope.get_imports()
     }
 
     pub fn variables_size(&self) -> usize {

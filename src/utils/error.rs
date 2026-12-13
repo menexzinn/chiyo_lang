@@ -28,7 +28,7 @@ pub enum Error {
 }
 
 impl Error {
-    pub fn handle_error(&self, line: u32, origin: &str) {
+    pub fn handle_error(&self, line: u32) {
         let message: &str = match self {
             Error::NumberAlreadyDecimal => "This number is already floating-point",
             Error::MissingParentheses => "Missing parentheses",
@@ -55,7 +55,7 @@ impl Error {
             Error::FunctionArgumentMissingType => "Missing type for function argument",
         };
 
-        let formatted_message = format!("{origin}: {message} at line {line}");
+        let formatted_message = format!("{message} at line {line}");
         Error::panic(formatted_message);
     }
 

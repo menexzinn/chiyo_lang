@@ -14,7 +14,7 @@ fn main() {
     let tokens = match scanner.scan_tokens(source) {
         Ok(tks) => tks,
         Err((error, line)) => {
-            error.handle_error(line, "tokenization");
+            error.handle_error(line);
             unreachable!();
         }
     };
@@ -23,7 +23,7 @@ fn main() {
     let program = match parser.generate_ast() {
         Ok(prog) => prog,
         Err((error, line)) => {
-            error.handle_error(line, "parsing");
+            error.handle_error(line);
             unreachable!();
         }
     };

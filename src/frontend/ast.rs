@@ -60,6 +60,7 @@ pub enum Stmt {
         operator: UnaryOperator,
         rhs: Box<Stmt>,
     },
+
     BinaryExpression {
         operator: BinaryOperator,
         lhs: Box<Stmt>,
@@ -71,6 +72,7 @@ pub enum Stmt {
         body: Vec<Box<Stmt>>,
         elseb: Vec<Box<Stmt>>,
     },
+
     WhileLoop {
         condition: Box<Stmt>,
         body: Vec<Box<Stmt>>,
@@ -81,19 +83,23 @@ pub enum Stmt {
         var_type: String,
         value: Box<Stmt>,
     },
+
     VariableAssignment {
         name: String,
         value: Box<Stmt>,
     },
+
     FunctionDeclaration {
         name: String,
         return_type: Option<String>,
         args: Vec<FunctionArgument>,
         body: Vec<Box<Stmt>>,
     },
+
     FunctionCall {
         name: String,
         args: Vec<Box<Stmt>>,
-        is_dst: bool,
     },
+
+    Import(String),
 }
