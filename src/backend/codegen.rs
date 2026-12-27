@@ -73,9 +73,8 @@ impl Generator {
 
         let registers = ["rdi", "rsi", "rdx"];
         if args.len() > registers.len() {
-            // TODO: WHAT THE FUCK IS WRONG WITH ME??? PLEASE SOMEBODY KILL ME I HATE THIS HELL OF
-            // LIFE, NOTHING MAKES SENSE ANYMORE, I JUST WANNA DIE AND STAY AWAY FROM ALL THIS SHIT
-            Error::panic("its too big onii-chan >_<");
+            // TODO: more args
+            Error::panic("Max capacity for functions' arguments is 3 at the moment");
         }
         for i in 0..args.len() {
             let FuncArg {
@@ -301,12 +300,9 @@ impl Generator {
     }
 
     fn generate_function_call(&mut self, ctx: &mut CodeCtx, name: String, args: Vec<Box<Stmt>>) {
-        // TODO: add capacity for more arguments (easy) and remove this tsundere ahh behavior (hard)
+        // TODO: add capacity for more arguments
         if args.len() > 3 {
-            // TODO: fuck everything, life ain't funny anymore
-            Error::panic(
-                "I- I can only support a max of 3 function arguments', t-this size is t-too much for me >_<",
-            );
+            Error::panic("Max of 3 arguments per function");
         }
 
         if ctx.function_exists(&name) {
