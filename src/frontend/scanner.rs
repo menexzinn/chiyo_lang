@@ -168,7 +168,6 @@ impl Scanner {
                         "while" => self.add_token(TokenType::While),
                         "for" => self.add_token(TokenType::For),
 
-                        "dst" => self.add_token(TokenType::DST),
                         "import" => self.add_token(TokenType::Import),
                         _ => self.add_token(TokenType::Ident(string)),
                     };

@@ -6,15 +6,17 @@ use std::collections::HashMap;
 pub struct Scope {
     imports: Vec<String>,
     variables: HashMap<String, usize>,
+    functions: HashMap<String, String>,
     parent: Box<Option<Scope>>,
 }
 
 impl Scope {
-    pub fn new(p: Option<Self>) -> Self {
+    pub fn new(parent: Option<Self>) -> Self {
         Self {
             imports: Vec::new(),
             variables: HashMap::new(),
-            parent: Box::new(p),
+            functions: HashMap::new(),
+            parent: Box::new(parent),
         }
     }
 
@@ -25,9 +27,9 @@ impl Scope {
     pub fn get_variable(&self, name: &String) -> usize {
         match self.variables.get(name) {
             Some(loc) => *loc,
-            _ => match &*self.parent {
-                Some(scope) => scope.get_variable(name),
-                _ => {
+            None => match &*self.parent {
+                Some(parent) => parent.get_variable(name),
+                None => {
                     Error::panic(format!("Could not find variable {name} in this scope"));
                     unreachable!();
                 }
@@ -46,6 +48,25 @@ impl Scope {
     pub fn variables_size(&self) -> usize {
         self.variables.len() * 8
     }
+
+    pub fn add_function(&mut self, name: String, body: String) {
+        self.functions.insert(name, body);
+    }
+
+    pub fn function_exists(&self, name: &String) -> bool {
+        let mut result = self.functions.contains_key(name);
+        if !result {
+            match &*self.parent {
+                Some(parent) => result = parent.function_exists(name),
+                None => (),
+            };
+        }
+        result
+    }
+
+    pub fn all_functions(&self) -> HashMap<String, String> {
+        self.functions.clone()
+    }
 }
 
 #[derive(Clone)]
@@ -55,10 +76,10 @@ pub struct CodeCtx {
 }
 
 impl CodeCtx {
-    pub fn new(p: Option<Scope>) -> Self {
+    pub fn new(parent: Option<Scope>) -> Self {
         Self {
             buffer: String::new(),
-            scope: Scope::new(p),
+            scope: Scope::new(parent),
         }
     }
 
@@ -72,7 +93,7 @@ impl CodeCtx {
     }
 
     pub fn generate_number<N: std::fmt::Display>(&mut self, number: N) {
-        self.write_str(format!("  push {number}\n"));
+        self.write_str(format!("  mov rax, {number}\n"));
     }
 
     pub fn insert_variable(&mut self, name: String, location: usize) {
@@ -101,6 +122,22 @@ impl CodeCtx {
             self.write_str("  pop rcx\n");
         }
         self.write_str("  xor rcx, rcx\n");
+    }
+
+    pub fn add_function(&mut self, name: String, body: String) {
+        self.scope.add_function(name, body);
+    }
+
+    pub fn function_exists(&self, name: &String) -> bool {
+        self.scope.function_exists(name)
+    }
+
+    pub fn impl_functions(&mut self) {
+        let functions = self.scope.all_functions();
+        for (name, body) in functions.into_iter() {
+            self.write_str(format!("{name}:\n"));
+            self.write_str(body);
+        }
     }
 
     pub fn clone_scope(&self) -> Scope {

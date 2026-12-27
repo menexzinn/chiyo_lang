@@ -1,6 +1,6 @@
 use super::context::CodeCtx;
 use crate::dst::handle_functions;
-use crate::frontend::{BinaryOperator, Stmt, UnaryOperator};
+use crate::frontend::{BinaryOperator, FuncArg, Stmt, UnaryOperator};
 use crate::utils::{error::Error, file::write_string_to_file};
 
 use std::collections::HashMap;
@@ -60,10 +60,46 @@ impl Generator {
         self.strings.get(key)
     }
 
+    fn generate_function_decl(
+        &mut self,
+        ctx: &mut CodeCtx,
+        name: String,
+        args: Vec<FuncArg>,
+        body: Stmts,
+    ) {
+        let mut fn_body = CodeCtx::from_parent(ctx.clone());
+
+        init_stack_frame(&mut fn_body);
+
+        let registers = ["rdi", "rsi", "rdx"];
+        if args.len() > registers.len() {
+            // TODO: WHAT THE FUCK IS WRONG WITH ME??? PLEASE SOMEBODY KILL ME I HATE THIS HELL OF
+            // LIFE, NOTHING MAKES SENSE ANYMORE, I JUST WANNA DIE AND STAY AWAY FROM ALL THIS SHIT
+            Error::panic("its too big onii-chan >_<");
+        }
+        for i in 0..args.len() {
+            let FuncArg {
+                arg_name,
+                arg_type: _,
+            } = &args[i];
+            self.global_stack_counter += 8;
+            fn_body.insert_variable(arg_name.to_string(), self.global_stack_counter);
+            fn_body.write_str(format!("  push {}\n", registers[i]));
+        }
+
+        for stmt in body {
+            self.handle_stmt(&mut fn_body, *stmt);
+        }
+        fn_body.write_str("  xor rax, rax\n  leave\n  ret\n");
+
+        self.global_stack_counter -= fn_body.variables_size();
+        ctx.add_function(name, fn_body.get_buffer());
+    }
+
     fn generate_while_loop(&mut self, ctx: &mut CodeCtx, cond: Stmt, body: Stmts) {
-        let loop_name = format!("start{}", self.jump_counter);
+        let loop_name = format!("_start{}", self.jump_counter);
         self.jump_counter += 1;
-        let next_section = format!("start{}", self.jump_counter);
+        let next_section = format!("_start{}", self.jump_counter);
         self.jump_counter += 1;
 
         let mut inner = CodeCtx::from_parent(ctx.clone());
@@ -142,9 +178,9 @@ impl Generator {
         body: Stmts,
         elseb: Stmts,
     ) {
-        let name1 = format!("start{}", self.jump_counter);
+        let name1 = format!("_start{}", self.jump_counter);
         self.jump_counter += 1;
-        let name2 = format!("start{}", self.jump_counter);
+        let name2 = format!("_start{}", self.jump_counter);
         self.jump_counter += 1;
 
         let mut inner = CodeCtx::from_parent(ctx.clone());
@@ -218,10 +254,11 @@ impl Generator {
             } => self.generate_unary_expr(ctx, o, *r),
             Stmt::Identifier(name) => {
                 let loc = ctx.get_variable(&name);
-                ctx.write_str(format!("  push [rbp - {loc}]\n"));
+                ctx.write_str(format!("  mov rax, [rbp - {loc}]\n"));
             }
             _ => unimplemented!(),
         };
+        ctx.write_str("  push rax\n");
     }
 
     fn generate_binary_expr(
@@ -250,41 +287,62 @@ impl Generator {
 
     fn generate_unary_expr(&mut self, ctx: &mut CodeCtx, operator: UnaryOperator, rhs: Stmt) {
         self.match_expr_term(ctx, rhs);
-        ctx.write_str("  pop rdi\n");
+        ctx.write_str("  pop rax\n");
         match operator {
             UnaryOperator::LogicalNegation => {
                 // "not rdi" doesn't work because ~number = -number - 1
                 // xor 0, 1 = 1     xor 1, 1 = 0
-                ctx.write_str("  xor rdi, 1\n");
+                ctx.write_str("  xor rax, 1\n");
             }
             UnaryOperator::MathematicalNegative => {
-                ctx.write_str("  neg rdi\n");
+                ctx.write_str("  neg rax\n");
             }
         }
-        ctx.write_str("  push rdi\n");
     }
 
     fn generate_function_call(&mut self, ctx: &mut CodeCtx, name: String, args: Vec<Box<Stmt>>) {
-        let args: Vec<Stmt> = args
-            .into_iter()
-            .map(|stmt| match *stmt {
-                Stmt::Identifier(name) => match self.get_string(&name) {
-                    Some(_) => Stmt::Identifier(name),
-                    _ => {
-                        let loc = ctx.get_variable(&name);
-                        Stmt::FloatLiteral(loc as f32)
-                    }
-                },
-                Stmt::StringLiteral(value) => {
-                    let name = format!("{}", self.strings.len());
-                    self.insert_string(name.clone(), value);
-                    Stmt::Identifier(name)
-                }
-                _ => *stmt,
-            })
-            .collect();
+        // TODO: add capacity for more arguments (easy) and remove this tsundere ahh behavior (hard)
+        if args.len() > 3 {
+            // TODO: fuck everything, life ain't funny anymore
+            Error::panic(
+                "I- I can only support a max of 3 function arguments', t-this size is t-too much for me >_<",
+            );
+        }
 
-        ctx.write_str(handle_functions(&name, args));
+        if ctx.function_exists(&name) {
+            // TODO: add these ones: r10, r9, r8
+            let registers = ["rdi", "rsi", "rdx"];
+            for i in 0..args.len() {
+                self.handle_stmt(ctx, *args[i].clone());
+                match *args[i] {
+                    Stmt::BinaryExpression { .. } => ctx.write_str("  pop rax\n"),
+                    _ => (),
+                };
+                ctx.write_str(format!("  mov {}, rax\n", registers[i]));
+            }
+            ctx.write_str(format!("  xor rax, rax\n  call {name}\n"));
+            return;
+        } else {
+            let args: Vec<Stmt> = args
+                .into_iter()
+                .map(|stmt| match *stmt {
+                    Stmt::Identifier(name) => match self.get_string(&name) {
+                        Some(_) => Stmt::Identifier(name),
+                        _ => {
+                            let loc = ctx.get_variable(&name);
+                            Stmt::FloatLiteral(loc as f32)
+                        }
+                    },
+                    Stmt::StringLiteral(value) => {
+                        let name = format!("{}", self.strings.len());
+                        self.insert_string(name.clone(), value);
+                        Stmt::Identifier(name)
+                    }
+                    _ => *stmt,
+                })
+                .collect();
+            ctx.write_str(handle_functions(&name, args));
+        }
     }
 
     fn handle_stmt(&mut self, ctx: &mut CodeCtx, stmt: Stmt) {
@@ -298,7 +356,7 @@ impl Generator {
             Stmt::StringLiteral(_) => todo!(),
             Stmt::Identifier(name) => {
                 let loc = ctx.get_variable(&name);
-                ctx.write_str(format!("  mov rdi, [rbp - {loc}]\n"));
+                ctx.write_str(format!("  mov rax, [rbp - {loc}]\n"));
             }
             Stmt::Import(name) => ctx.add_import(name.clone()),
             Stmt::BinaryExpression { operator, lhs, rhs } => {
@@ -319,6 +377,7 @@ impl Generator {
                     self.global_stack_counter += 8;
                     ctx.insert_variable(name, self.global_stack_counter);
                     self.handle_stmt(ctx, *value);
+                    ctx.write_str("  push rax\n");
                 }
             },
             Stmt::VariableAssignment { name, value } => {
@@ -333,12 +392,22 @@ impl Generator {
             } => self.generate_conditional_expr(ctx, *condition, body, elseb),
             Stmt::WhileLoop { condition, body } => self.generate_while_loop(ctx, *condition, body),
             Stmt::FunctionDeclaration {
-                name: _,
+                name,
+                args,
                 return_type: _,
-                args: _,
-                body: _,
-            } => unimplemented!(),
+                body,
+            } => {
+                self.generate_function_decl(ctx, name, args, body);
+            }
             Stmt::FunctionCall { name, args } => self.generate_function_call(ctx, name, args),
+            Stmt::Return(value) => {
+                self.handle_stmt(ctx, *value.clone());
+                match *value {
+                    Stmt::BinaryExpression { .. } => ctx.write_str("  pop rax\n"),
+                    _ => (),
+                };
+                ctx.write_str("  leave\n  ret\n");
+            }
             _ => unimplemented!(),
         };
     }
@@ -360,16 +429,12 @@ impl Generator {
             ctx.write_str(format!("extern {import}\n"));
         }
 
-        ctx.write_str("section .text\n");
-        ctx.write_str("global main\n");
-        ctx.write_str("main:\n");
-
-        init_stack_frame(&mut ctx);
+        ctx.write_str("section .text\nglobal main\n");
+        global.impl_functions();
         ctx.write_str(global.get_buffer());
 
         // variables' section baby
         ctx.write_str("section .data\n");
-
         for (key, value) in self.strings.clone().into_iter() {
             ctx.write_str(format!("  str_{key} db \'{value}\', 0x0a\n"));
         }

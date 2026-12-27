@@ -1,14 +1,9 @@
-mod token;
-pub mod scanner;
 mod ast;
 pub mod parser;
+pub mod scanner;
+mod token;
 
-use token::{Token, TokenType};
-pub use scanner::Scanner;
-pub use ast::{
-    Stmt,
-    BinaryOperator,
-    UnaryOperator,
-    FunctionArgument,
-};
+pub use ast::{BinaryOperator, FuncArg, Stmt, UnaryOperator};
 pub use parser::Parser;
+pub use scanner::Scanner;
+use token::{Token, TokenType};

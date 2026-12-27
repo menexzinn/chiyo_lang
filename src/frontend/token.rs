@@ -41,7 +41,6 @@ pub enum TokenType {
     For,
     EOF,
 
-    DST,
     Import,
 }
 

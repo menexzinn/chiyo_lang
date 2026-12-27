@@ -38,7 +38,7 @@ impl BinaryOperator {
 }
 
 #[derive(Clone, Debug)]
-pub struct FunctionArgument {
+pub struct FuncArg {
     pub arg_name: String,
     pub arg_type: String,
 }
@@ -92,7 +92,7 @@ pub enum Stmt {
     FunctionDeclaration {
         name: String,
         return_type: Option<String>,
-        args: Vec<FunctionArgument>,
+        args: Vec<FuncArg>,
         body: Vec<Box<Stmt>>,
     },
 
@@ -100,6 +100,8 @@ pub enum Stmt {
         name: String,
         args: Vec<Box<Stmt>>,
     },
+
+    Return(Box<Stmt>),
 
     Import(String),
 }

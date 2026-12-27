@@ -1,4 +1,4 @@
-use crate::frontend::{BinaryOperator, FunctionArgument, Stmt, UnaryOperator};
+use crate::frontend::{BinaryOperator, FuncArg, Stmt, UnaryOperator};
 use crate::frontend::{Token, TokenType};
 use crate::utils::error::{Error, Result};
 
@@ -66,6 +66,7 @@ impl Parser {
             TokenType::Func => self.parse_function_declaration(),
             TokenType::If => self.parse_if_expr(),
             TokenType::While => self.parse_while_loop(),
+            TokenType::Return => self.parse_return_expr(),
             _ => self.parse_expr(),
         }
     }
@@ -85,7 +86,7 @@ impl Parser {
         self.expect_and_consume(TokenType::ParenLeft, Error::MisplacedParentheses)?;
 
         // func function(arg1: type1, )
-        let mut args: Vec<FunctionArgument> = Vec::new();
+        let mut args: Vec<FuncArg> = Vec::new();
         loop {
             match self.token_at().token_type() {
                 TokenType::ParenRight => break self.advance_pointer(),
@@ -102,7 +103,7 @@ impl Parser {
                 return Err((Error::FunctionArgumentMissingType, self.current_line()));
             };
 
-            args.push(FunctionArgument { arg_name, arg_type });
+            args.push(FuncArg { arg_name, arg_type });
             match self.token_at().token_type() {
                 TokenType::ParenRight => break self.advance_pointer(),
                 TokenType::Comma => {
@@ -171,6 +172,12 @@ impl Parser {
             };
         }
         Ok(Stmt::FunctionCall { name, args })
+    }
+
+    fn parse_return_expr(&mut self) -> Result<Stmt> {
+        self.advance_pointer(); // consume "return"
+        let value = Box::new(self.parse_expr()?);
+        Ok(Stmt::Return(value))
     }
 
     fn parse_variable_declaration(&mut self) -> Result<Stmt> {

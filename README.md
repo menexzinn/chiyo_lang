@@ -7,16 +7,18 @@ When importing something, you should have in mind the name for the function in C
 ```
 import printf
 
-let text: str = "America ya!"
-printf(text)
+func main(): int {
+  let text: str = "America ya!"
+  printf(text)
 
-let x: int = 23
-printf("x is %d", x)
+  let x: int = 23
+  printf("x is %d", x)
 
-let y: int = x * 3 - 2
-exit(y)
+  let y: int = x * 3 - 2
+  return y
+}
 ```
-It's mandatory to exit a value at the end of the function, because nobody likes segmentation faults
+It's mandatory to return a value at the end of the function, like in C
 
 Control flow for now supports if/else expressions and while loops, like that:
 ```
@@ -42,7 +44,7 @@ while (condition) {
 - [ ] Good error report
 - [x] Standard library (partial)
 - [x] Support for libc
-- [ ] Functions
+- [x] Functions
 - [x] Scopes and local variables
 - [ ] Pointers
 - [ ] Arrays
@@ -58,3 +60,5 @@ while (condition) {
 - https://github.com/bext-lang/b
 - https://pt.wikipedia.org/wiki/Compilador
 - https://web.stanford.edu/class/cs107/guide/x86-64.html
+- https://chromium.googlesource.com/chromiumos/docs/+/master/constants/syscalls.md
+- https://youtube.com/playlist?list=PLUDlas_Zy_qC7c5tCgTMYq2idyyT241qs&si=7aIcu5O_o8uvv8JE
