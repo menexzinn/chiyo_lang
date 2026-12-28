@@ -1,5 +1,4 @@
 use super::context::CodeCtx;
-use crate::dst::handle_functions;
 use crate::frontend::{BinaryOperator, FuncArg, Stmt, UnaryOperator};
 use crate::utils::{error::Error, file::write_string_to_file};
 
@@ -9,9 +8,6 @@ type Stmts = Vec<Box<Stmt>>;
 
 const FILE_PATH: &str = "main.asm";
 
-// GOOD PRACTICES I SHOULD FOLLOW SOMEDAY (just for C)
-// 1. RAX for math and return of functions
-// 2. RCX for counter
 fn operator_asm_jump_name(op: BinaryOperator) -> &'static str {
     match op {
         BinaryOperator::Equals => "je",
@@ -305,40 +301,28 @@ impl Generator {
             Error::panic("Max of 3 arguments per function");
         }
 
-        if ctx.function_exists(&name) {
-            // TODO: add these ones: r10, r9, r8
-            let registers = ["rdi", "rsi", "rdx"];
-            for i in 0..args.len() {
-                self.handle_stmt(ctx, *args[i].clone());
-                match *args[i] {
-                    Stmt::BinaryExpression { .. } => ctx.write_str("  pop rax\n"),
-                    _ => (),
-                };
-                ctx.write_str(format!("  mov {}, rax\n", registers[i]));
-            }
-            ctx.write_str(format!("  xor rax, rax\n  call {name}\n"));
-            return;
-        } else {
-            let args: Vec<Stmt> = args
-                .into_iter()
-                .map(|stmt| match *stmt {
-                    Stmt::Identifier(name) => match self.get_string(&name) {
-                        Some(_) => Stmt::Identifier(name),
-                        _ => {
-                            let loc = ctx.get_variable(&name);
-                            Stmt::FloatLiteral(loc as f32)
-                        }
-                    },
-                    Stmt::StringLiteral(value) => {
-                        let name = format!("{}", self.strings.len());
-                        self.insert_string(name.clone(), value);
-                        Stmt::Identifier(name)
-                    }
-                    _ => *stmt,
-                })
-                .collect();
-            ctx.write_str(handle_functions(&name, args));
+        if !ctx.function_exists(&name) && !ctx.import_contains(&name) {
+            Error::panic("Function does not exist or was not imported")
         }
+
+        // TODO: add these ones: r10, r9, r8
+        let registers = ["rdi", "rsi", "rdx"];
+        for i in 0..args.len() {
+            match &*args[i] {
+                Stmt::BinaryExpression { .. } => {
+                    self.handle_stmt(ctx, *args[i].clone());
+                    ctx.write_str("  pop rax\n");
+                }
+                Stmt::StringLiteral(value) => {
+                    let name = format!("str_{}", self.strings.len());
+                    self.insert_string(name.clone(), value.into());
+                    ctx.write_str(format!("  mov rax, {name}\n"));
+                }
+                _ => self.handle_stmt(ctx, *args[i].clone()),
+            };
+            ctx.write_str(format!("  mov {}, rax\n", registers[i]));
+        }
+        ctx.write_str(format!("  xor rax, rax\n  call {name}\n"));
     }
 
     fn handle_stmt(&mut self, ctx: &mut CodeCtx, stmt: Stmt) {
@@ -432,7 +416,7 @@ impl Generator {
         // variables' section baby
         ctx.write_str("section .data\n");
         for (key, value) in self.strings.clone().into_iter() {
-            ctx.write_str(format!("  str_{key} db \'{value}\', 0x0a\n"));
+            ctx.write_str(format!("  {key} db \'{value}\', 0x0a\n"));
         }
 
         write_string_to_file(FILE_PATH, ctx.get_buffer());

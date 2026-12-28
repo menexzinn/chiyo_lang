@@ -45,6 +45,17 @@ impl Scope {
         self.imports.clone()
     }
 
+    pub fn import_contains(&self, name: &String) -> bool {
+        let mut result = self.imports.contains(name);
+        if !result {
+            match &*self.parent {
+                Some(parent) => result = parent.import_contains(name),
+                None => (),
+            };
+        }
+        result
+    }
+
     pub fn variables_size(&self) -> usize {
         self.variables.len() * 8
     }
@@ -110,6 +121,10 @@ impl CodeCtx {
 
     pub fn get_imports(&self) -> Vec<String> {
         self.scope.get_imports()
+    }
+
+    pub fn import_contains(&self, name: &String) -> bool {
+        self.scope.import_contains(name)
     }
 
     pub fn variables_size(&self) -> usize {
