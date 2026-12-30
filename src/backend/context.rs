@@ -1,6 +1,7 @@
 use crate::utils::error::Error;
 
 use std::collections::HashMap;
+use std::fmt::Display;
 
 #[derive(Clone)]
 pub struct Scope {
@@ -99,12 +100,20 @@ impl CodeCtx {
         Self::new(Some(scope))
     }
 
-    pub fn write_str<S: std::string::ToString>(&mut self, line: S) {
+    pub fn write_str<T: std::string::ToString>(&mut self, line: T) {
         self.buffer.push_str(&line.to_string());
     }
 
-    pub fn generate_number<N: std::fmt::Display>(&mut self, number: N) {
-        self.write_str(format!("  mov rax, {number}\n"));
+    pub fn mov<D: Display, S: Display>(&mut self, dest: D, src: S) {
+        self.write_str(format!("  mov {dest}, {src}\n"));
+    }
+
+    pub fn push<S: Display>(&mut self, src: S) {
+        self.write_str(format!("  push {src}\n"));
+    }
+
+    pub fn pop<D: Display>(&mut self, dest: D) {
+        self.write_str(format!("  pop {dest}\n"));
     }
 
     pub fn insert_variable(&mut self, name: String, location: usize) {

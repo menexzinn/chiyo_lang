@@ -6,7 +6,10 @@ use std::collections::HashMap;
 
 type Stmts = Vec<Box<Stmt>>;
 
+// TODO: remove const FILE_PATH
 const FILE_PATH: &str = "main.asm";
+
+const REGISTERS: [&'static str; 6] = ["rdi", "rsi", "rdx", "rcx", "r8", "r9"];
 
 fn operator_asm_jump_name(op: BinaryOperator) -> &'static str {
     match op {
@@ -26,8 +29,8 @@ fn operator_asm_jump_name(op: BinaryOperator) -> &'static str {
 }
 
 fn init_stack_frame(ctx: &mut CodeCtx) {
-    ctx.write_str("  push rbp\n");
-    ctx.write_str("  mov rbp, rsp\n");
+    ctx.push("rbp");
+    ctx.mov("rbp", "rsp");
 }
 
 pub struct Generator {
@@ -52,10 +55,6 @@ impl Generator {
         self.strings.insert(key, value);
     }
 
-    fn get_string(&self, key: &String) -> Option<&String> {
-        self.strings.get(key)
-    }
-
     fn generate_function_decl(
         &mut self,
         ctx: &mut CodeCtx,
@@ -67,10 +66,8 @@ impl Generator {
 
         init_stack_frame(&mut fn_body);
 
-        let registers = ["rdi", "rsi", "rdx"];
-        if args.len() > registers.len() {
-            // TODO: more args
-            Error::panic("Max capacity for functions' arguments is 3 at the moment");
+        if args.len() > REGISTERS.len() {
+            Error::panic("Max capacity for functions' arguments is 6 at the moment");
         }
         for i in 0..args.len() {
             let FuncArg {
@@ -79,7 +76,7 @@ impl Generator {
             } = &args[i];
             self.global_stack_counter += 8;
             fn_body.insert_variable(arg_name.to_string(), self.global_stack_counter);
-            fn_body.write_str(format!("  push {}\n", registers[i]));
+            fn_body.push(REGISTERS[i]);
         }
 
         for stmt in body {
@@ -92,9 +89,9 @@ impl Generator {
     }
 
     fn generate_while_loop(&mut self, ctx: &mut CodeCtx, cond: Stmt, body: Stmts) {
-        let loop_name = format!("_start{}", self.jump_counter);
+        let loop_name = format!("loop{}", self.jump_counter);
         self.jump_counter += 1;
-        let next_section = format!("_start{}", self.jump_counter);
+        let next_section = format!("next{}", self.jump_counter);
         self.jump_counter += 1;
 
         let mut inner = CodeCtx::from_parent(ctx.clone());
@@ -108,29 +105,30 @@ impl Generator {
             } => {
                 let inv_op = operator_asm_jump_name(op.inverse());
                 match *l {
-                    Stmt::IntegerLiteral(value) => inner.write_str(format!("  mov rdi, {value}\n")),
-                    Stmt::FloatLiteral(value) => inner.write_str(format!("  mov rdi, {value}\n")),
+                    Stmt::IntegerLiteral(value) => inner.mov("r10", value),
+                    Stmt::FloatLiteral(value) => inner.mov("r10", value),
                     Stmt::BinaryExpression { operator, lhs, rhs } => {
                         self.generate_binary_expr(&mut inner, operator, *lhs, *rhs);
-                        inner.write_str("  pop rdi\n");
+                        inner.pop("r10");
                     }
                     Stmt::Identifier(name) => {
                         let loc = inner.get_variable(&name);
-                        inner.write_str(format!("  mov rdi, [rbp - {loc}]\n"));
+                        inner.mov("r10", format!("[rbp - {loc}]"));
                     }
                     _ => unimplemented!(),
                 };
                 match *r {
-                    Stmt::IntegerLiteral(value) => inner.write_str(format!("  cmp rdi, {value}\n")),
-                    Stmt::FloatLiteral(value) => inner.write_str(format!("  cmp rdi, {value}\n")),
+                    Stmt::IntegerLiteral(value) => inner.write_str(format!("  cmp r10, {value}\n")),
+                    Stmt::FloatLiteral(value) => inner.write_str(format!("  cmp r10, {value}\n")),
                     Stmt::BinaryExpression { operator, lhs, rhs } => {
                         self.generate_binary_expr(&mut inner, operator, *lhs, *rhs);
-                        inner.write_str("  pop rsi\n  cmp rdi, rsi\n");
+                        inner.pop("r11");
+                        inner.write_str("  cmp r10, r11\n");
                     }
                     Stmt::Identifier(name) => {
                         let loc = inner.get_variable(&name);
-                        inner.write_str(format!("  mov rsi, [rbp - {loc}]\n"));
-                        inner.write_str("  cmp rdi, rsi\n");
+                        inner.mov("r11", format!("[rbp - {loc}]"));
+                        inner.write_str("  cmp r10, r11\n");
                     }
                     _ => unimplemented!(),
                 };
@@ -138,18 +136,20 @@ impl Generator {
             }
             Stmt::UnaryExpression { operator, rhs } => {
                 self.generate_unary_expr(&mut inner, operator, *rhs);
-                inner.write_str("  pop rdi\n  cmp rdi, 0\n");
+                inner.pop("r10");
+                inner.write_str("  cmp r10, 0\n");
                 inner.write_str(format!("  jz {next_section}\n"));
             }
             Stmt::BooleanLiteral(value) => {
                 self.match_expr_term(&mut inner, Stmt::BooleanLiteral(value));
-                inner.write_str("  pop rdi\n  cmp rdi, 0\n");
+                inner.pop("r10");
+                inner.write_str("  cmp r10, 0\n");
                 inner.write_str(format!("  jz {next_section}\n"));
             }
             Stmt::Identifier(name) => {
                 let loc = inner.get_variable(&name);
-                inner.write_str(format!("  mov rdi, [rbp - {loc}]\n"));
-                inner.write_str(format!("  cmp rdi, 0\n  jz {next_section}\n"));
+                inner.mov("r10", format!("[rbp - {loc}]"));
+                inner.write_str(format!("  cmp r10, 0\n  jz {next_section}\n"));
             }
             _ => Error::panic("Unexpected definition for condition"),
         }
@@ -185,23 +185,27 @@ impl Generator {
                 self.match_expr_term(&mut inner, *lhs);
                 self.match_expr_term(&mut inner, *rhs);
 
-                inner.write_str("  pop rsi\n  pop rdi\n  cmp rdi, rsi\n");
+                inner.pop("r11");
+                inner.pop("r10");
+                inner.write_str("  cmp r10, r11\n");
                 inner.write_str(format!("  {inv_op} {name1}\n"));
             }
             Stmt::UnaryExpression { operator, rhs } => {
                 self.generate_unary_expr(&mut inner, operator, *rhs);
-                inner.write_str("  pop rdi\n  cmp rdi, 0\n");
+                inner.pop("r10");
+                inner.write_str("  cmp r10, 0\n");
                 inner.write_str(format!("  jz {name1}\n"));
             }
             Stmt::BooleanLiteral(value) => {
                 self.match_expr_term(&mut inner, Stmt::BooleanLiteral(value));
-                inner.write_str("  pop rdi\n  cmp rdi, 0\n");
+                inner.pop("r10");
+                inner.write_str("  cmp rdi, 0\n");
                 inner.write_str(format!("  jz {name1}\n"));
             }
             Stmt::Identifier(name) => {
                 let loc = inner.get_variable(&name);
-                inner.write_str(format!("  mov rdi, [rbp - {loc}]\n"));
-                inner.write_str("  cmp rdi, 0\n");
+                inner.mov("r10", format!("[rbp - {loc}]"));
+                inner.write_str("  cmp r10, 0\n");
                 inner.write_str(format!("  jz {name1}\n"));
             }
             _ => Error::panic("Unexpected definition for condition"),
@@ -232,11 +236,11 @@ impl Generator {
 
     fn match_expr_term(&mut self, ctx: &mut CodeCtx, stmt: Stmt) {
         match stmt {
-            Stmt::IntegerLiteral(value) => ctx.generate_number(value),
-            Stmt::FloatLiteral(value) => ctx.generate_number(value),
+            Stmt::IntegerLiteral(value) => ctx.mov("rax", value),
+            Stmt::FloatLiteral(value) => ctx.mov("rax", value),
             Stmt::BooleanLiteral(value) => match value {
-                true => ctx.generate_number(1),
-                false => ctx.generate_number(0),
+                true => ctx.mov("rax", 1),
+                false => ctx.mov("rax", 0),
             },
             Stmt::BinaryExpression {
                 operator: o,
@@ -249,11 +253,11 @@ impl Generator {
             } => self.generate_unary_expr(ctx, o, *r),
             Stmt::Identifier(name) => {
                 let loc = ctx.get_variable(&name);
-                ctx.write_str(format!("  mov rax, [rbp - {loc}]\n"));
+                ctx.mov("rax", format!("[rbp - {loc}]"));
             }
             _ => unimplemented!(),
         };
-        ctx.write_str("  push rax\n");
+        ctx.push("rax");
     }
 
     fn generate_binary_expr(
@@ -274,15 +278,16 @@ impl Generator {
             _ => unimplemented!(),
         };
 
-        ctx.write_str("  pop rsi\n"); // second value (top of stack)
-        ctx.write_str("  pop rdi\n"); // first value (bottom of stack)
-        ctx.write_str(format!("  {op} rdi, rsi\n")); // operate
-        ctx.write_str("  push rdi\n"); // push value to stack
+        // TODO: optimize this
+        ctx.pop("r11"); // second value (top of stack)
+        ctx.pop("r10"); // first value (bottom of stack)
+        ctx.write_str(format!("  {op} r10, r11\n")); // operate
+        ctx.push("r10"); // push value to stack
     }
 
     fn generate_unary_expr(&mut self, ctx: &mut CodeCtx, operator: UnaryOperator, rhs: Stmt) {
         self.match_expr_term(ctx, rhs);
-        ctx.write_str("  pop rax\n");
+        ctx.pop("rax");
         match operator {
             UnaryOperator::LogicalNegation => {
                 // "not rdi" doesn't work because ~number = -number - 1
@@ -293,50 +298,49 @@ impl Generator {
                 ctx.write_str("  neg rax\n");
             }
         }
+        ctx.push("rax");
     }
 
     fn generate_function_call(&mut self, ctx: &mut CodeCtx, name: String, args: Vec<Box<Stmt>>) {
-        // TODO: add capacity for more arguments
-        if args.len() > 3 {
-            Error::panic("Max of 3 arguments per function");
+        if args.len() > REGISTERS.len() {
+            Error::panic("Max of 6 arguments per function");
         }
 
         if !ctx.function_exists(&name) && !ctx.import_contains(&name) {
             Error::panic("Function does not exist or was not imported")
         }
 
-        // TODO: add these ones: r10, r9, r8
-        let registers = ["rdi", "rsi", "rdx"];
         for i in 0..args.len() {
             match &*args[i] {
-                Stmt::BinaryExpression { .. } => {
+                Stmt::BinaryExpression { .. } | Stmt::UnaryExpression { .. } => {
                     self.handle_stmt(ctx, *args[i].clone());
-                    ctx.write_str("  pop rax\n");
+                    ctx.pop("rax");
                 }
                 Stmt::StringLiteral(value) => {
                     let name = format!("str_{}", self.strings.len());
                     self.insert_string(name.clone(), value.into());
                     ctx.write_str(format!("  mov rax, {name}\n"));
+                    ctx.mov("rax", name);
                 }
                 _ => self.handle_stmt(ctx, *args[i].clone()),
             };
-            ctx.write_str(format!("  mov {}, rax\n", registers[i]));
+            ctx.mov(REGISTERS[i], "rax");
         }
         ctx.write_str(format!("  xor rax, rax\n  call {name}\n"));
     }
 
     fn handle_stmt(&mut self, ctx: &mut CodeCtx, stmt: Stmt) {
         match stmt {
-            Stmt::IntegerLiteral(value) => ctx.generate_number(value),
-            Stmt::FloatLiteral(value) => ctx.generate_number(value),
+            Stmt::IntegerLiteral(value) => ctx.mov("rax", value),
+            Stmt::FloatLiteral(value) => ctx.mov("rax", value),
             Stmt::BooleanLiteral(value) => match value {
-                true => ctx.generate_number(1),
-                false => ctx.generate_number(0),
+                true => ctx.mov("rax", 1),
+                false => ctx.mov("rax", 0),
             },
             Stmt::StringLiteral(_) => todo!(),
             Stmt::Identifier(name) => {
                 let loc = ctx.get_variable(&name);
-                ctx.write_str(format!("  mov rax, [rbp - {loc}]\n"));
+                ctx.mov("rax", format!("[rbp - {loc}]"));
             }
             Stmt::Import(name) => ctx.add_import(name.clone()),
             Stmt::BinaryExpression { operator, lhs, rhs } => {
@@ -357,13 +361,13 @@ impl Generator {
                     self.global_stack_counter += 8;
                     ctx.insert_variable(name, self.global_stack_counter);
                     self.handle_stmt(ctx, *value);
-                    ctx.write_str("  push rax\n");
+                    ctx.push("rax");
                 }
             },
             Stmt::VariableAssignment { name, value } => {
                 let loc = ctx.get_variable(&name);
                 self.handle_stmt(ctx, *value);
-                ctx.write_str(format!("  pop [rbp - {loc}]\n"));
+                ctx.pop(format!("[rbp - {loc}]"));
             }
             Stmt::ConditionalExpression {
                 condition,
@@ -383,7 +387,7 @@ impl Generator {
             Stmt::Return(value) => {
                 self.handle_stmt(ctx, *value.clone());
                 match *value {
-                    Stmt::BinaryExpression { .. } => ctx.write_str("  pop rax\n"),
+                    Stmt::BinaryExpression { .. } | Stmt::UnaryExpression { .. } => ctx.pop("rax"),
                     _ => (),
                 };
                 ctx.write_str("  leave\n  ret\n");
